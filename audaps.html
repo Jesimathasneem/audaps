@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AUDAPS — Autonomous Underwater Data Acquisition & Profiling System</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Exo+2:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root {
+    --ocean-deep: #f0f6ff;
+    --ocean-mid: #e4effc;
+    --ocean-surface: #d6e8fa;
+    --teal-glow: #0066cc;
+    --teal-dim: #0052a3;
+    --teal-soft: rgba(0,102,204,0.10);
+    --amber: #0080e6;
+    --green-data: #0099cc;
+    --violet: #1a6ecc;
+    --red-warn: #cc2200;
+    --text-primary: #0a1a30;
+    --text-muted: #4a6fa5;
+    --card-bg: rgba(255,255,255,0.88);
+    --card-border: rgba(0,102,204,0.22);
+    --grid-line: rgba(0,102,204,0.07);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Exo 2', sans-serif;
+    background: var(--ocean-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ——— ANIMATED OCEAN BACKGROUND ——— */
+  .ocean-bg {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 20% 0%, rgba(0,120,220,0.15) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 100%, rgba(0,80,180,0.12) 0%, transparent 60%),
+                linear-gradient(180deg, #f0f6ff 0%, #e4effc 40%, #dceefb 100%);
+  }
+  .ocean-bg::after {
+    content: '';
+    position: absolute; inset: 0;
+    background-image: 
+      radial-gradient(1px 1px at 20% 15%, rgba(0,102,204,0.3) 0%, transparent 100%),
+      radial-gradient(1px 1px at 75% 30%, rgba(0,102,204,0.25) 0%, transparent 100%),
+      radial-gradient(1px 1px at 45% 60%, rgba(0,102,204,0.18) 0%, transparent 100%),
+      radial-gradient(1px 1px at 90% 80%, rgba(0,102,204,0.25) 0%, transparent 100%),
+      radial-gradient(1px 1px at 10% 85%, rgba(0,102,204,0.2) 0%, transparent 100%);
+    background-size: 400px 300px;
+    animation: particleDrift 8s ease-in-out infinite alternate;
+  }
+  @keyframes particleDrift {
+    0% { transform: translateY(0) translateX(0); }
+    100% { transform: translateY(-15px) translateX(8px); }
+  }
+
+  /* ——— SCANLINES overlay ——— */
+  .scanlines {
+    position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,102,204,0.025) 2px, rgba(0,102,204,0.025) 4px);
+  }
+
+  /* ——— LAYOUT ——— */
+  .wrapper { position: relative; z-index: 2; max-width: 1600px; margin: 0 auto; padding: 0 24px 48px; }
+
+  /* ——— HEADER ——— */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 24px 0 20px;
+    border-bottom: 1px solid var(--card-border);
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(240,246,255,0.94);
+    backdrop-filter: blur(16px);
+    margin: 0 -24px; padding-left: 24px; padding-right: 24px;
+  }
+  .logo-block { display: flex; align-items: center; gap: 14px; }
+  .logo-icon {
+    width: 46px; height: 46px;
+    border: 2px solid var(--teal-glow);
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 18px rgba(0,102,204,0.25), inset 0 0 12px rgba(0,102,204,0.07);
+    animation: logoPulse 3s ease-in-out infinite;
+    font-size: 22px;
+  }
+  @keyframes logoPulse {
+    0%, 100% { box-shadow: 0 0 18px rgba(0,102,204,0.25), inset 0 0 12px rgba(0,102,204,0.07); }
+    50% { box-shadow: 0 0 32px rgba(0,102,204,0.45), inset 0 0 20px rgba(0,102,204,0.12); }
+  }
+  .logo-text h1 {
+    font-family: 'Orbitron', monospace;
+    font-size: 22px; font-weight: 800; letter-spacing: 4px;
+    color: var(--teal-glow);
+    text-shadow: 0 0 20px rgba(0,102,204,0.4);
+  }
+  .logo-text p { font-size: 10px; color: var(--text-muted); letter-spacing: 1.5px; text-transform: uppercase; margin-top: 2px; }
+
+  .header-right { display: flex; align-items: center; gap: 20px; }
+  .status-pill {
+    display: flex; align-items: center; gap: 7px;
+    padding: 6px 14px; border-radius: 20px;
+    background: rgba(0,102,204,0.1); border: 1px solid rgba(0,102,204,0.3);
+    font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--teal-glow);
+    text-transform: uppercase;
+  }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--teal-glow); animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+
+  .depth-badge {
+    font-family: 'Orbitron', monospace; font-size: 13px; font-weight: 600;
+    color: #0066cc; letter-spacing: 1px;
+  }
+  .depth-badge span { font-size: 10px; color: var(--text-muted); display: block; text-align: right; }
+
+  .mission-time {
+    font-family: 'Orbitron', monospace; font-size: 13px; color: var(--teal-glow);
+  }
+
+  /* ——— STATS ROW ——— */
+  .stats-row {
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    gap: 14px; margin: 24px 0;
+  }
+  .stat-card {
+    background: rgba(255,255,255,0.9);
+    border: 1px solid var(--card-border);
+    border-radius: 14px; padding: 18px 20px;
+    position: relative; overflow: hidden;
+    transition: border-color 0.3s, transform 0.2s;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 2px 16px rgba(0,102,204,0.08);
+  }
+  .stat-card:hover { border-color: rgba(0,102,204,0.45); transform: translateY(-2px); }
+  .stat-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: var(--accent-color, var(--teal-glow));
+    box-shadow: 0 0 12px var(--accent-color, var(--teal-glow));
+  }
+  .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-muted); margin-bottom: 8px; }
+  .stat-value { font-family: 'Orbitron', monospace; font-size: 26px; font-weight: 700; color: var(--accent-color, var(--teal-glow)); line-height: 1; }
+  .stat-unit { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+  .stat-trend { font-size: 10px; margin-top: 8px; color: var(--text-muted); display: flex; align-items: center; gap: 4px; }
+  .stat-trend.up { color: #0077bb; }
+  .stat-trend.down { color: #cc2200; }
+
+  /* ——— MAIN GRID ——— */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 18px;
+    margin-bottom: 20px;
+  }
+  .main-grid-bottom {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-bottom: 20px;
+  }
+
+  /* ——— CARDS ——— */
+  .card {
+    background: rgba(255,255,255,0.9);
+    border: 1px solid var(--card-border);
+    border-radius: 16px; padding: 22px;
+    backdrop-filter: blur(12px);
+    position: relative; overflow: hidden;
+    transition: border-color 0.3s;
+    box-shadow: 0 2px 20px rgba(0,102,204,0.07);
+  }
+  .card:hover { border-color: rgba(0,102,204,0.35); }
+  .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .card-title {
+    font-family: 'Orbitron', monospace; font-size: 11px; font-weight: 600;
+    letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted);
+  }
+  .card-badge {
+    font-size: 10px; padding: 3px 10px; border-radius: 20px;
+    background: rgba(0,102,204,0.09); color: var(--teal-glow);
+    border: 1px solid rgba(0,102,204,0.2); letter-spacing: 0.5px;
+  }
+
+  /* ——— CHARTS ——— */
+  .chart-container { position: relative; height: 220px; }
+
+  /* ——— 3D MODEL CARD ——— */
+  .model-card {
+    grid-column: span 1;
+  }
+  #three-canvas {
+    width: 100%; height: 280px;
+    border-radius: 10px; overflow: hidden;
+    background: transparent;
+  }
+  .gyro-readings {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px; margin-top: 14px;
+  }
+  .gyro-item {
+    background: rgba(0,102,204,0.05); border: 1px solid rgba(0,102,204,0.15);
+    border-radius: 10px; padding: 10px 12px; text-align: center;
+  }
+  .gyro-item label { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); }
+  .gyro-item .val { font-family: 'Orbitron', monospace; font-size: 16px; font-weight: 600; margin-top: 4px; }
+
+  /* ——— DEPTH PROFILE CARD (full width) ——— */
+  .depth-profile { grid-column: span 2; }
+  .depth-chart-container { position: relative; height: 240px; }
+
+  /* ——— ALERTS ——— */
+  .alerts-card .alert-list { display: flex; flex-direction: column; gap: 8px; }
+  .alert-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 14px; border-radius: 10px;
+    background: rgba(0,102,204,0.04); border: 1px solid rgba(0,102,204,0.1);
+    font-size: 12px;
+  }
+  .alert-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .alert-item.ok .alert-dot { background: #0066cc; }
+  .alert-item.warn .alert-dot { background: #e07b00; animation: blink 1s infinite; }
+  .alert-item.info .alert-dot { background: #0099dd; }
+  .alert-time { margin-left: auto; color: var(--text-muted); font-size: 10px; font-family: 'Orbitron', monospace; }
+
+  /* ——— SECTION DIVIDER ——— */
+  .section-label {
+    font-family: 'Orbitron', monospace; font-size: 10px; letter-spacing: 3px;
+    text-transform: uppercase; color: var(--text-muted);
+    display: flex; align-items: center; gap: 12px; margin: 28px 0 16px;
+  }
+  .section-label::after { content: ''; flex: 1; height: 1px; background: rgba(0,102,204,0.12); }
+  .section-label::before { content: ''; flex: 0 0 30px; height: 1px; background: var(--teal-glow); box-shadow: 0 0 8px rgba(0,102,204,0.4); }
+
+  /* ——— FOOTER ——— */
+  footer {
+    text-align: center; padding: 24px 0 12px;
+    color: var(--text-muted); font-size: 11px; letter-spacing: 1px;
+    border-top: 1px solid var(--card-border);
+  }
+  footer strong { color: var(--teal-glow); font-family: 'Orbitron', monospace; font-size: 10px; }
+
+  /* ——— RESPONSIVE ——— */
+  @media (max-width: 1100px) {
+    .main-grid { grid-template-columns: 1fr 1fr; }
+    .stats-row { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (max-width: 700px) {
+    .main-grid, .main-grid-bottom, .stats-row { grid-template-columns: 1fr; }
+    .depth-profile { grid-column: span 1; }
+    .logo-text h1 { font-size: 16px; }
+    .header-right { gap: 10px; }
+    .mission-time { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="ocean-bg"></div>
+<div class="scanlines"></div>
+
+<div class="wrapper">
+  <!-- HEADER -->
+  <header>
+    <div class="logo-block">
+      <div class="logo-icon">🌊</div>
+      <div class="logo-text">
+        <h1>AUDAPS</h1>
+        <p>Autonomous Underwater Data Acquisition &amp; Profiling System</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="status-pill"><div class="status-dot"></div>LIVE FEED</div>
+      <div class="depth-badge" id="liveDepth">-- m<span>Current Depth</span></div>
+      <div class="mission-time" id="missionClock">00:00:00</div>
+    </div>
+  </header>
+
+  <!-- STATS ROW -->
+  <div class="stats-row">
+    <div class="stat-card" style="--accent-color:#0066cc">
+      <div class="stat-label">Turbidity</div>
+      <div class="stat-value" id="s-turb">—</div>
+      <div class="stat-unit">NTU</div>
+      <div class="stat-trend" id="t-turb">● Nominal</div>
+    </div>
+    <div class="stat-card" style="--accent-color:#0099dd">
+      <div class="stat-label">TDS</div>
+      <div class="stat-value" id="s-tds">—</div>
+      <div class="stat-unit">ppm</div>
+      <div class="stat-trend" id="t-tds">● Nominal</div>
+    </div>
+    <div class="stat-card" style="--accent-color:#0077bb">
+      <div class="stat-label">Temperature</div>
+      <div class="stat-value" id="s-temp">—</div>
+      <div class="stat-unit">°C</div>
+      <div class="stat-trend" id="t-temp">● Nominal</div>
+    </div>
+    <div class="stat-card" style="--accent-color:#1a5fa8">
+      <div class="stat-label">Ext. Pressure</div>
+      <div class="stat-value" id="s-pres">—</div>
+      <div class="stat-unit">bar</div>
+      <div class="stat-trend" id="t-pres">● Nominal</div>
+    </div>
+    <div class="stat-card" style="--accent-color:#cc2200">
+      <div class="stat-label">Depth</div>
+      <div class="stat-value" id="s-depth">—</div>
+      <div class="stat-unit">meters</div>
+      <div class="stat-trend" id="t-depth">● Descending</div>
+    </div>
+  </div>
+
+  <!-- SENSOR VS DEPTH GRAPHS -->
+  <div class="section-label">Depth Profile Charts</div>
+  <div class="main-grid">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Turbidity vs Depth</span>
+        <span class="card-badge">NTU</span>
+      </div>
+      <div class="chart-container"><canvas id="chart-turb"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">TDS vs Depth</span>
+        <span class="card-badge">ppm</span>
+      </div>
+      <div class="chart-container"><canvas id="chart-tds"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Temperature vs Depth</span>
+        <span class="card-badge">°C</span>
+      </div>
+      <div class="chart-container"><canvas id="chart-temp"></canvas></div>
+    </div>
+  </div>
+
+  <div class="main-grid-bottom">
+    <div class="card depth-profile">
+      <div class="card-header">
+        <span class="card-title">External Pressure vs Depth</span>
+        <span class="card-badge">bar</span>
+      </div>
+      <div class="depth-chart-container"><canvas id="chart-pres"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">System Alerts</span>
+        <span class="card-badge" id="alertCount">0 Active</span>
+      </div>
+      <div class="alerts-card">
+        <div class="alert-list" id="alertList">
+          <div class="alert-item info"><div class="alert-dot"></div><span>System initializing...</span><span class="alert-time" id="at1">--:--</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3D MODEL -->
+  <div class="section-label">3D Gyroscopic Model</div>
+  <div class="card model-card">
+    <div class="card-header">
+      <span class="card-title">AUDAPS Body — Live Orientation</span>
+      <span class="card-badge">IMU / Gyroscope</span>
+    </div>
+    <canvas id="three-canvas"></canvas>
+    <div class="gyro-readings">
+      <div class="gyro-item"><label>Roll (X)</label><div class="val" id="g-roll" style="color:#0066cc">—°</div></div>
+      <div class="gyro-item"><label>Pitch (Y)</label><div class="val" id="g-pitch" style="color:#0099dd">—°</div></div>
+      <div class="gyro-item"><label>Yaw (Z)</label><div class="val" id="g-yaw" style="color:#1a5fa8">—°</div></div>
+    </div>
+  </div>
+
+  <footer>
+    <strong>AUDAPS</strong> — Autonomous Underwater Data Acquisition &amp; Profiling System &nbsp;|&nbsp; Real-Time Monitoring Dashboard &nbsp;|&nbsp; © 2025
+  </footer>
+</div>
+
+<script>
+// ==================== SIMULATION DATA ====================
+let depthVal = 0, descending = true;
+let missionSeconds = 0;
+const MAX_DEPTH = 50;
+const MAX_POINTS = 40;
+
+// Profiles: value as function of depth
+function turbidity(d) { return 2.0 + d * 0.3 + Math.sin(d * 0.4) * 1.5 + (Math.random() - 0.5) * 0.8; }
+function tds(d) { return 320 + d * 6.8 + Math.sin(d * 0.2) * 20 + (Math.random() - 0.5) * 15; }
+function temperature(d) { return 28 - d * 0.28 + Math.sin(d * 0.15) * 0.8 + (Math.random() - 0.5) * 0.3; }
+function pressure(d) { return 1.013 + d * 0.0981 + (Math.random() - 0.5) * 0.01; }
+
+// ==================== CHART SETUP ====================
+const chartDefaults = {
+  type: 'line',
+  options: {
+    responsive: true, maintainAspectRatio: false, indexAxis: 'y',
+    animation: { duration: 400 },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: 'rgba(255,255,255,0.97)',
+        borderColor: 'rgba(0,102,204,0.3)', borderWidth: 1,
+        titleColor: '#0066cc', bodyColor: '#0a1a30',
+        titleFont: { family: 'Orbitron', size: 10 }
+      }
+    },
+    scales: {
+      x: {
+        grid: { color: 'rgba(0,102,204,0.08)', lineWidth: 1 },
+        ticks: { color: '#4a6fa5', font: { family: 'Exo 2', size: 10 } },
+        border: { color: 'rgba(0,102,204,0.18)' }
+      },
+      y: {
+        reverse: true,
+        title: { display: true, text: 'Depth (m)', color: '#4a6fa5', font: { family: 'Exo 2', size: 10 } },
+        grid: { color: 'rgba(0,102,204,0.08)', lineWidth: 1 },
+        ticks: { color: '#4a6fa5', font: { family: 'Exo 2', size: 10 } },
+        border: { color: 'rgba(0,102,204,0.18)' }
+      }
+    }
+  }
+};
+
+function makeChart(id, label, color) {
+  const ctx = document.getElementById(id).getContext('2d');
+  const grad = ctx.createLinearGradient(0,0,200,0);
+  grad.addColorStop(0, color + '33');
+  grad.addColorStop(1, color + '05');
+  return new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        label, data: [],
+        borderColor: color, borderWidth: 2.5,
+        backgroundColor: grad,
+        fill: true,
+        tension: 0.45,
+        pointRadius: 3, pointBackgroundColor: color,
+        pointBorderColor: 'rgba(0,0,0,0.5)', pointBorderWidth: 1
+      }]
+    },
+    options: JSON.parse(JSON.stringify(chartDefaults.options))
+  });
+}
+
+const charts = {
+  turb: makeChart('chart-turb', 'Turbidity (NTU)', '#0066cc'),
+  tds:  makeChart('chart-tds',  'TDS (ppm)',        '#0099dd'),
+  temp: makeChart('chart-temp', 'Temperature (°C)', '#0077bb'),
+  pres: makeChart('chart-pres', 'Pressure (bar)',   '#1a5fa8'),
+};
+
+// ==================== THREE.JS SETUP ====================
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('three-canvas'), alpha: true, antialias: true });
+renderer.setClearColor(0xf0f6ff, 0);
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+camera.position.set(0, 1.5, 5.5);
+camera.lookAt(0, 0, 0);
+
+function resizeRenderer() {
+  const canvas = document.getElementById('three-canvas');
+  const w = canvas.clientWidth, h = 280;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+resizeRenderer();
+window.addEventListener('resize', resizeRenderer);
+
+// Lighting
+scene.add(new THREE.AmbientLight(0xeef6ff, 2.8));
+const dirLight = new THREE.DirectionalLight(0x99ccff, 2.0);
+dirLight.position.set(3, 5, 3);
+scene.add(dirLight);
+const pointLight1 = new THREE.PointLight(0x0066cc, 1.8, 10);
+pointLight1.position.set(-2, 2, 2);
+scene.add(pointLight1);
+const pointLight2 = new THREE.PointLight(0x99ddff, 1.2, 8);
+pointLight2.position.set(2, -2, 2);
+scene.add(pointLight2);
+
+// Materials
+const bodyMat = new THREE.MeshPhongMaterial({ color: 0xddeeff, emissive: 0x224466, shininess: 120, specular: 0x99ccff });
+const accentMat = new THREE.MeshPhongMaterial({ color: 0x0066cc, emissive: 0x003377, shininess: 140 });
+const finMat = new THREE.MeshPhongMaterial({ color: 0xbbddff, emissive: 0x113355, shininess: 80 });
+const glassMat = new THREE.MeshPhongMaterial({ color: 0xaaddff, emissive: 0x002244, shininess: 200, transparent: true, opacity: 0.55 });
+const thrusterMat = new THREE.MeshPhongMaterial({ color: 0xeef5ff, emissive: 0x223344, shininess: 100 });
+
+// Build AUV body (torpedo shape)
+const auvGroup = new THREE.Group();
+
+// Main hull
+const hullGeo = new THREE.CylinderGeometry(0.28, 0.28, 2.0, 24);
+const hull = new THREE.Mesh(hullGeo, bodyMat);
+hull.rotation.z = Math.PI / 2;
+auvGroup.add(hull);
+
+// Nose cone
+const noseGeo = new THREE.ConeGeometry(0.28, 0.55, 24);
+const nose = new THREE.Mesh(noseGeo, bodyMat);
+nose.rotation.z = -Math.PI / 2;
+nose.position.x = 1.275;
+auvGroup.add(nose);
+
+// Tail cone
+const tailGeo = new THREE.ConeGeometry(0.28, 0.4, 24);
+const tail = new THREE.Mesh(tailGeo, bodyMat);
+tail.rotation.z = Math.PI / 2;
+tail.position.x = -1.2;
+auvGroup.add(tail);
+
+// Nose dome (glass)
+const domeGeo = new THREE.SphereGeometry(0.18, 16, 12, 0, Math.PI);
+const dome = new THREE.Mesh(domeGeo, glassMat);
+dome.rotation.z = -Math.PI / 2;
+dome.position.x = 1.42;
+auvGroup.add(dome);
+
+// Sensor rings
+for (let i = 0; i < 3; i++) {
+  const ringGeo = new THREE.TorusGeometry(0.29, 0.025, 8, 32);
+  const ring = new THREE.Mesh(ringGeo, accentMat);
+  ring.rotation.y = Math.PI / 2;
+  ring.position.x = -0.4 + i * 0.5;
+  auvGroup.add(ring);
+}
+
+// Side fins (4 cross fins)
+for (let i = 0; i < 4; i++) {
+  const finGeo = new THREE.BoxGeometry(0.5, 0.015, 0.22);
+  const fin = new THREE.Mesh(finGeo, finMat);
+  fin.position.x = -0.8;
+  fin.rotation.x = (Math.PI / 2) * i;
+  fin.position.y = Math.sin((Math.PI / 2) * i) * 0.38;
+  fin.position.z = Math.cos((Math.PI / 2) * i) * 0.38;
+  auvGroup.add(fin);
+}
+
+// Tail fins (4)
+for (let i = 0; i < 4; i++) {
+  const tfinGeo = new THREE.BoxGeometry(0.3, 0.01, 0.35);
+  const tfin = new THREE.Mesh(tfinGeo, accentMat);
+  tfin.position.x = -1.08;
+  tfin.rotation.x = (Math.PI / 4) + (Math.PI / 2) * i;
+  tfin.position.y = Math.sin((Math.PI / 4) + (Math.PI / 2) * i) * 0.28;
+  tfin.position.z = Math.cos((Math.PI / 4) + (Math.PI / 2) * i) * 0.28;
+  auvGroup.add(tfin);
+}
+
+// Thruster
+const thrRingGeo = new THREE.TorusGeometry(0.22, 0.04, 8, 24);
+const thrRing = new THREE.Mesh(thrRingGeo, thrusterMat);
+thrRing.rotation.y = Math.PI / 2;
+thrRing.position.x = -1.5;
+auvGroup.add(thrRing);
+
+const propGeo = new THREE.BoxGeometry(0.04, 0.35, 0.04);
+const propGroup = new THREE.Group();
+for (let i = 0; i < 3; i++) {
+  const blade = new THREE.Mesh(propGeo, accentMat);
+  blade.rotation.x = (Math.PI * 2 / 3) * i;
+  propGroup.add(blade);
+}
+propGroup.position.x = -1.5;
+auvGroup.add(propGroup);
+
+// Add sensor probes (forward)
+const probeGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.35, 8);
+const probe1 = new THREE.Mesh(probeGeo, accentMat);
+probe1.position.set(1.0, 0.25, 0.1);
+probe1.rotation.z = Math.PI / 2;
+auvGroup.add(probe1);
+
+const probe2 = new THREE.Mesh(probeGeo, accentMat);
+probe2.position.set(1.0, -0.2, 0.1);
+probe2.rotation.z = Math.PI / 2;
+auvGroup.add(probe2);
+
+// Add reference axes (thin rods)
+const axisGeo = new THREE.CylinderGeometry(0.008, 0.008, 3.5, 6);
+['#cc2200','#0066cc','#4499cc'].forEach((c, i) => {
+  const axM = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.25 });
+  const ax = new THREE.Mesh(axisGeo, axM);
+  if (i === 0) ax.rotation.z = Math.PI / 2;
+  else if (i === 2) ax.rotation.x = Math.PI / 2;
+  scene.add(ax);
+});
+
+scene.add(auvGroup);
+
+// Grid helper
+const gridHelper = new THREE.GridHelper(6, 12, 0x0066cc, 0xddeeff);
+gridHelper.position.y = -1.4;
+gridHelper.material.opacity = 0.3;
+gridHelper.material.transparent = true;
+scene.add(gridHelper);
+
+// Gyro values
+let targetRoll = 0, targetPitch = 0, targetYaw = 0;
+let currentRoll = 0, currentPitch = 0, currentYaw = 0;
+
+function updateGyroTarget() {
+  targetRoll  = (Math.random() - 0.5) * 40;
+  targetPitch = (Math.random() - 0.5) * 30;
+  targetYaw   = (Math.random() - 0.5) * 360;
+}
+updateGyroTarget();
+setInterval(updateGyroTarget, 4000);
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+let propAngle = 0;
+
+function animate3D() {
+  requestAnimationFrame(animate3D);
+  currentRoll  = lerp(currentRoll,  targetRoll,  0.012);
+  currentPitch = lerp(currentPitch, targetPitch, 0.010);
+  currentYaw   = lerp(currentYaw,   targetYaw,   0.008);
+
+  auvGroup.rotation.z = currentRoll  * Math.PI / 180;
+  auvGroup.rotation.x = currentPitch * Math.PI / 180;
+  auvGroup.rotation.y = currentYaw   * Math.PI / 180;
+
+  propAngle += 0.1;
+  propGroup.rotation.x = propAngle;
+
+  document.getElementById('g-roll').textContent  = currentRoll.toFixed(1)  + '°';
+  document.getElementById('g-pitch').textContent = currentPitch.toFixed(1) + '°';
+  document.getElementById('g-yaw').textContent   = ((currentYaw % 360 + 360) % 360).toFixed(1) + '°';
+
+  renderer.render(scene, camera);
+}
+animate3D();
+
+// ==================== DATA UPDATE ====================
+let depthHistory = [];
+let turbHistory  = [];
+let tdsHistory   = [];
+let tempHistory  = [];
+let presHistory  = [];
+let warnings = 0;
+
+const alerts = [
+  { type: 'ok',   msg: 'All sensors nominal' },
+  { type: 'info', msg: 'AUDAPS dive sequence initiated' },
+  { type: 'ok',   msg: 'GPS surface lock acquired' },
+];
+
+function pushAlert(type, msg) {
+  const now = new Date();
+  const t = now.toTimeString().slice(0,8);
+  alerts.unshift({ type, msg, time: t });
+  if (alerts.length > 6) alerts.pop();
+  renderAlerts();
+}
+
+function renderAlerts() {
+  const list = document.getElementById('alertList');
+  list.innerHTML = alerts.slice(0,5).map(a =>
+    `<div class="alert-item ${a.type}">
+      <div class="alert-dot"></div>
+      <span>${a.msg}</span>
+      <span class="alert-time">${a.time || '--:--'}</span>
+    </div>`
+  ).join('');
+  const w = alerts.filter(a => a.type === 'warn').length;
+  document.getElementById('alertCount').textContent = w ? `${w} Warning${w>1?'s':''}` : '0 Active';
+}
+
+function updateData() {
+  // Update depth
+  if (descending) {
+    depthVal += 0.4 + Math.random() * 0.3;
+    if (depthVal >= MAX_DEPTH) { descending = false; pushAlert('info', 'Max depth reached — ascending'); }
+  } else {
+    depthVal -= 0.35 + Math.random() * 0.25;
+    if (depthVal <= 0) { descending = true; depthVal = 0; pushAlert('ok', 'Surface reached — new dive started'); }
+  }
+
+  const d = parseFloat(depthVal.toFixed(2));
+  const tv = parseFloat(turbidity(d).toFixed(2));
+  const sv = parseFloat(tds(d).toFixed(1));
+  const tp = parseFloat(temperature(d).toFixed(2));
+  const pv = parseFloat(pressure(d).toFixed(3));
+
+  // Push to history
+  depthHistory.push(d);
+  turbHistory.push(tv);
+  tdsHistory.push(sv);
+  tempHistory.push(tp);
+  presHistory.push(pv);
+  if (depthHistory.length > MAX_POINTS) {
+    depthHistory.shift(); turbHistory.shift(); tdsHistory.shift();
+    tempHistory.shift(); presHistory.shift();
+  }
+
+  // Update charts (depth on Y, sensor on X)
+  [
+    [charts.turb, turbHistory],
+    [charts.tds,  tdsHistory ],
+    [charts.temp, tempHistory],
+    [charts.pres, presHistory],
+  ].forEach(([chart, data]) => {
+    chart.data.labels   = [...depthHistory];
+    chart.data.datasets[0].data = data.map((v,i) => ({ x: v, y: depthHistory[i] }));
+    chart.options.scales.y.reverse = true;
+    chart.options.indexAxis = 'y';
+    chart.data.labels = depthHistory.map(v => v.toFixed(1));
+    chart.data.datasets[0].data = data;
+    chart.update('none');
+  });
+
+  // Update stat cards
+  document.getElementById('s-turb').textContent = tv.toFixed(1);
+  document.getElementById('s-tds').textContent  = sv.toFixed(0);
+  document.getElementById('s-temp').textContent = tp.toFixed(1);
+  document.getElementById('s-pres').textContent = pv.toFixed(2);
+  document.getElementById('s-depth').textContent = d.toFixed(1);
+  document.getElementById('liveDepth').innerHTML = d.toFixed(1) + ' m<span>Current Depth</span>';
+
+  // Trend indicators
+  if (turbHistory.length > 3) {
+    const diff = turbHistory[turbHistory.length-1] - turbHistory[turbHistory.length-4];
+    const el = document.getElementById('t-turb');
+    if (diff > 1.5) { el.textContent = '▲ Rising'; el.className = 'stat-trend up'; pushAlert('warn','Turbidity spike detected at '+d.toFixed(1)+'m'); }
+    else if (diff < -1.5) { el.textContent = '▼ Falling'; el.className = 'stat-trend down'; }
+    else { el.textContent = '● Stable'; el.className = 'stat-trend'; }
+  }
+
+  const dirLabel = descending ? '▼ Descending' : '▲ Ascending';
+  document.getElementById('t-depth').textContent = dirLabel;
+  document.getElementById('t-depth').className = 'stat-trend ' + (descending ? 'down' : 'up');
+}
+
+// Mission clock
+const startTime = Date.now();
+setInterval(() => {
+  const s = Math.floor((Date.now() - startTime) / 1000);
+  const hh = String(Math.floor(s/3600)).padStart(2,'0');
+  const mm = String(Math.floor((s%3600)/60)).padStart(2,'0');
+  const ss = String(s%60).padStart(2,'0');
+  document.getElementById('missionClock').textContent = hh+':'+mm+':'+ss;
+}, 1000);
+
+// Boot alert
+const nowStr = new Date().toTimeString().slice(0,8);
+alerts[0].time = nowStr;
+alerts[1].time = nowStr;
+alerts[2].time = nowStr;
+renderAlerts();
+
+setInterval(updateData, 900);
+updateData();
+</script>
+</body>
+</html>
